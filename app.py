@@ -15,8 +15,10 @@ def extract_features(img_array):
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    
     if not contours:
         return np.zeros(50)
+        
     largest = max(contours, key=cv2.contourArea)
     area = cv2.contourArea(largest)
     perimeter = cv2.arcLength(largest, True)
@@ -26,18 +28,25 @@ def extract_features(img_array):
     hull = cv2.convexHull(largest)
     hull_area = cv2.contourArea(hull)
     solidity = area / hull_area if hull_area != 0 else 0
+    
     mask = np.zeros_like(gray)
     cv2.drawContours(mask, [largest], -1, 255, -1)
+    
     leaf_rgb = cv2.mean(img, mask=mask)[:3]
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
     hsv_leaf = cv2.mean(hsv, mask=mask)[:3]
     lab_leaf = cv2.mean(lab, mask=mask)[:3]
+    
     features = []
+    # 1. Shape features
     features.extend([area, perimeter, circularity, aspect_ratio, solidity, len(contours)])
+    # 2. Colour means
     features.extend(leaf_rgb)
     features.extend(hsv_leaf)
     features.extend(lab_leaf)
+    
+    # 3. Channel percentiles
     for i in range(3):
         channel_pixels = img[:, :, i][mask == 255]
         if len(channel_pixels) > 0:
@@ -48,12 +57,24 @@ def extract_features(img_array):
             ])
         else:
             features.extend([0, 0, 0])
+            
+    # 4. Colour histograms
     for i in range(3):
         hist = cv2.calcHist([img], [i], mask, [8], [0, 256]).flatten()
         total = np.sum(hist)
         features.extend(hist / total if total > 0 else hist)
+        
+    # 5. Anthocyanin index (CIELAB a* mean)
+    # The CIELAB a* mean is intentionally retained in two positions:
+    # (1) among the LAB colour means above, and (2) as the dedicated anthocyanin index here.
+    # This duplication is retained for full reproducibility of the released models.
     features.append(lab_leaf[1])
+    
+    # The 49 computed features are zero-padded to a fixed length of 50 to match the 
+    # input dimension expected by the trained .pkl models. 
+    # This padding does not materially affect Random Forest results.
     features = np.pad(features, (0, max(0, 50 - len(features))), 'constant', constant_values=0)
+    
     return features[:50]
 
 
