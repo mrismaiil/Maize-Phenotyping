@@ -1,5 +1,20 @@
 # 🌽 Maize Phenotyping AI
 
+An automated image-based tool for grading two key DUS (Distinctness, Uniformity, Stability) descriptors in maize seedlings:
+
+- **First leaf tip shape** (Grades 1–5)
+- **Anthocyanin coloration of the first leaf sheath** (Grades 1–9)
+
+## 🚀 Live Tool
+
+Access the web app here: [maize-phenotyping-mrismail.streamlit.app](https://maize-phenotyping-mrismail.streamlit.app)
+
+## 📖 Overview
+
+This tool uses a **Random Forest classifier** trained on **50 engineered features** (shape, color, texture) extracted from high-resolution maize seedling images.
+
+To address class imbalance, **SMOTE** (Synthetic Minority Over-sampling Technique) was applied during training.
+
 ## 📊 Model Performance
 
 Performance is evaluated using two metrics:
@@ -11,15 +26,21 @@ Performance is evaluated using two metrics:
 
 | Trait | Model | AI1 (Exact) | AI2 (Within 1) | Quadratic κ |
 |-------|-------|-------------|----------------|-------------|
-| First leaf tip shape (1–5) | RF-Enhanced | 52.55% | 93.76% | 0.010 |
-| First leaf tip shape (1–5) | RF-SMOTE | 43.02% | 85.71% | 0.170 |
-| Anthocyanin coloration (1–9) | RF-Enhanced | 35.90% | 75.08% | 0.644 |
-| Anthocyanin coloration (1–9) | RF-SMOTE | 30.82% | 69.84% | 0.645 |
+| First leaf tip shape (1–5) | RF-Enhanced | 53.17% | 94.40% | 0.469 |
+| First leaf tip shape (1–5) | RF-SMOTE | 49.63% | 94.85% | 0.469 |
+| Anthocyanin coloration (1–9) | RF-Enhanced | 33.85% | 72.15% | 0.558 |
+| Anthocyanin coloration (1–9) | RF-SMOTE | 32.92% | 66.77% | 0.595 |
 
-*These are the values reported in the manuscript. Earlier preliminary figures (AI1 78.75% / AI2 95.05% for tip shape and 62.46% / 81.95% for anthocyanin) were obtained on a non-recalibrated dataset and are superseded by the final values above.*
+*These values reflect the final models after the addition of rare-grade images (grades 1, 4, and 5 for tip shape; grades 1, 2, 4, and 9 for anthocyanin) to address class imbalance.*
 
 ## 📁 Dataset
 
-- **3,045** maize seedling images for tip shape and **3,047** for anthocyanin coloration, collected from DUS trials (2024–2025)
+- **3,395** maize seedling images for tip shape and **3,249** for anthocyanin coloration, collected from DUS trials (2024–2025)
 - Graded by expert testers following **GB/T 19557.24-2018** guidelines
 - One representative seedling per variety (no repeated varieties across the dataset)
+
+## 🛠️ How to Run Locally
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
