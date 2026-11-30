@@ -123,36 +123,13 @@ def extract_features_red_crop(img_array):
     return features[:50]
 
 
-def check_image_quality(img_array):
-    """Checks if the image has enough red/purple pigmentation to be reliable."""
-    img = cv2.resize(img_array, (256, 256))
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    
-    lower_red1 = np.array([0, 30, 30])
-    upper_red1 = np.array([15, 255, 255])
-    lower_red2 = np.array([155, 30, 30])
-    upper_red2 = np.array([180, 255, 255])
-    
-    mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
-    mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
-    red_mask = mask1 + mask2
-    
-    red_pixels = np.sum(red_mask > 0)
-    total_pixels = red_mask.shape[0] * red_mask.shape[1]
-    red_ratio = red_pixels / total_pixels
-    
-    # Lowered threshold to 0.5% to avoid false warnings on dark Grade 9
-    if red_ratio < 0.005:
-        return False, "⚠️ Warning: Very low red pigmentation detected. The model may struggle to grade this image accurately."
-    
-    return True, ""
-
-
 if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
 
 st.set_page_config(page_title="Maize Phenotyping AI", page_icon="🌽", layout="wide")
 st.title("🌽 Maize Phenotyping AI")
+st.info("💡 **Note:** This tool is optimized for standardised, high-quality DUS trial images. For best results, use images with clear lighting and a neutral grey background.")
+
 st.write("Upload multiple maize seedling images to get Tip Shape (1-5) and Anthocyanin (1-9) grades.")
 
 col_a, col_b = st.columns([6, 1])
@@ -171,7 +148,6 @@ uploaded_files = st.file_uploader(
 if uploaded_files:
     st.write(f"**{len(uploaded_files)} image(s) uploaded**")
     results = []
-    warnings = []
     progress_bar = st.progress(0)
     status_text = st.empty()
 
@@ -179,11 +155,6 @@ if uploaded_files:
         status_text.write(f"Processing {uploaded_file.name} ({i+1}/{len(uploaded_files)})...")
         file_bytes = np.asarray(bytearray(uploaded_file.read()), dtype=np.uint8)
         img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
-        
-        # Quality check
-        is_good, warning_msg = check_image_quality(img)
-        if not is_good:
-            warnings.append(f"{uploaded_file.name}: {warning_msg}")
             
         f_tip = extract_features_original(img).reshape(1, -1)
         f_antho = extract_features_red_crop(img).reshape(1, -1)
@@ -231,11 +202,6 @@ if uploaded_files:
 
     status_text.write("✅ All images processed!")
     progress_bar.empty()
-    
-    # Display warnings
-    if warnings:
-        for w in warnings:
-            st.warning(w)
 
     st.subheader("📊 Results")
     df = pd.DataFrame(results)
