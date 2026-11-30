@@ -11,12 +11,13 @@ Access the web app here: [maize-phenotyping-mrismail.streamlit.app](https://maiz
 
 ## 📖 Overview
 
-This tool uses **two independent machine learning models** for each trait, providing examiners with a second opinion:
+This tool uses **three independent machine learning models** for each trait, providing examiners with a consensus-based decision support system:
 
 1. **Random Forest (RF)** – Trained on 50 engineered features (shape, color, texture).
-2. **XGBoost with SMOTE (XGB-SMOTE)** – Trained on the same features, using SMOTE oversampling to handle class imbalance.
+2. **XGBoost with SMOTE (XGB-SMOTE)** – Gradient boosting with SMOTE oversampling for class imbalance.
+3. **LightGBM with SMOTE (LGB-SMOTE)** – Fast gradient boosting with SMOTE oversampling.
 
-The web app displays both predictions side-by-side, allowing users to compare the models and make informed decisions.
+The web app displays all three predictions side-by-side, allowing users to compare the models and make informed decisions.
 
 ## 📊 Model Performance
 
@@ -31,8 +32,10 @@ Performance is evaluated using two metrics:
 |-------|-------|-------------|----------------|-------------|
 | First leaf tip shape (1–5) | RF-Enhanced | 53.17% | 94.40% | 0.469 |
 | First leaf tip shape (1–5) | XGB-SMOTE | 49.63% | 94.85% | 0.469 |
+| First leaf tip shape (1–5) | LGB-SMOTE | 48.01% | 93.96% | 0.445 |
 | Anthocyanin coloration (1–9) | RF-Enhanced | 33.85% | 72.15% | 0.558 |
 | Anthocyanin coloration (1–9) | XGB-SMOTE | 34.62% | 71.85% | 0.612 |
+| Anthocyanin coloration (1–9) | LGB-SMOTE | 35.38% | 72.62% | 0.629 |
 
 *These values reflect the final models after the addition of rare-grade images (grades 1, 4, and 5 for tip shape; grades 1, 2, 4, and 9 for anthocyanin) to address class imbalance.*
 
