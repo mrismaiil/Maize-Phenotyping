@@ -6,14 +6,19 @@ import pandas as pd
 import io
 from datetime import datetime
 import xgboost as xgb
+import lightgbm as lgb
 
 # --- Load Random Forest Models ---
 tip_rf = joblib.load('tipshape_rf_new.pkl')
 antho_rf = joblib.load('anthocyanin_rf_new.pkl')
 
-# --- Load XGBoost Models (Using original names) ---
+# --- Load XGBoost Models ---
 tip_xgb = joblib.load('Tip_Shape_XGB_SMOTE_v3.joblib')
 antho_xgb = joblib.load('Anthocyanin_XGB_SMOTE_v3.joblib')
+
+# --- Load LightGBM Models ---
+tip_lgb = joblib.load('Tip_Shape_LGB_SMOTE_v3.joblib')
+antho_lgb = joblib.load('Anthocyanin_LGB_SMOTE_v3.joblib')
 
 
 def extract_features(img_array):
@@ -121,20 +126,29 @@ if uploaded_files:
         antho_pred_rf = int(antho_rf.predict(features)[0])
         antho_conf_rf = float(np.max(antho_rf.predict_proba(features)[0]) * 100)
 
-        # --- XGBoost Predictions (Shift back by +1) ---
+        # --- XGBoost Predictions ---
         tip_pred_xgb = int(tip_xgb.predict(features)[0]) + 1
         tip_conf_xgb = float(np.max(tip_xgb.predict_proba(features)[0]) * 100)
         antho_pred_xgb = int(antho_xgb.predict(features)[0]) + 1
         antho_conf_xgb = float(np.max(antho_xgb.predict_proba(features)[0]) * 100)
 
+        # --- LightGBM Predictions ---
+        tip_pred_lgb = int(tip_lgb.predict(features)[0])
+        tip_conf_lgb = float(np.max(tip_lgb.predict_proba(features)[0]) * 100)
+        antho_pred_lgb = int(antho_lgb.predict(features)[0])
+        antho_conf_lgb = float(np.max(antho_lgb.predict_proba(features)[0]) * 100)
+
         results.append({
             "Image Name": uploaded_file.name,
             "Tip Shape (RF)": tip_pred_rf,
             "Tip Shape (XGB)": tip_pred_xgb,
+            "Tip Shape (LGB)": tip_pred_lgb,
             "Anthocyanin (RF)": antho_pred_rf,
             "Anthocyanin (XGB)": antho_pred_xgb,
-            "RF Confidence (%)": round(max(tip_conf_rf, antho_conf_rf), 2),
-            "XGB Confidence (%)": round(max(tip_conf_xgb, antho_conf_xgb), 2)
+            "Anthocyanin (LGB)": antho_pred_lgb,
+            "RF Conf (%)": round(max(tip_conf_rf, antho_conf_rf), 2),
+            "XGB Conf (%)": round(max(tip_conf_xgb, antho_conf_xgb), 2),
+            "LGB Conf (%)": round(max(tip_conf_lgb, antho_conf_lgb), 2)
         })
 
         progress_bar.progress((i + 1) / len(uploaded_files))
@@ -153,8 +167,10 @@ if uploaded_files:
         column_config={
             "Tip Shape (RF)": st.column_config.NumberColumn(min_value=1, max_value=5, step=1),
             "Tip Shape (XGB)": st.column_config.NumberColumn(min_value=1, max_value=5, step=1),
+            "Tip Shape (LGB)": st.column_config.NumberColumn(min_value=1, max_value=5, step=1),
             "Anthocyanin (RF)": st.column_config.NumberColumn(min_value=1, max_value=9, step=1),
             "Anthocyanin (XGB)": st.column_config.NumberColumn(min_value=1, max_value=9, step=1),
+            "Anthocyanin (LGB)": st.column_config.NumberColumn(min_value=1, max_value=9, step=1),
         }
     )
 
