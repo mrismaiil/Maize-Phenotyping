@@ -7,7 +7,6 @@ import io
 from datetime import datetime
 import xgboost as xgb
 import lightgbm as lgb
-from PIL import Image, ImageOps
 
 # --- Load Random Forest Models ---
 tip_rf = joblib.load('tipshape_rf_new.pkl')
@@ -22,21 +21,8 @@ tip_lgb = joblib.load('Tip_Shape_LGB_SMOTE_v3.joblib')
 antho_lgb = joblib.load('Anthocyanin_LGB_SMOTE_v3.joblib')
 
 
-def correct_orientation(image_bytes):
-    """Reads EXIF data and corrects image rotation."""
-    try:
-        img = Image.open(io.BytesIO(image_bytes))
-        img = ImageOps.exif_transpose(img)  # Corrects the orientation
-        return np.array(img.convert('RGB'))
-    except Exception as e:
-        return None
-
-
 def extract_features(img_array):
     img = cv2.resize(img_array, (256, 256))
-    # Convert RGB to BGR for OpenCV functions
-    img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR) 
-    
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -64,24 +50,36 @@ def extract_features(img_array):
     lab_leaf = cv2.mean(lab, mask=mask)[:3]
     
     features = []
+    # 1. Shape features
     features.extend([area, perimeter, circularity, aspect_ratio, solidity, len(contours)])
+    # 2. Colour means
     features.extend(leaf_rgb)
     features.extend(hsv_leaf)
     features.extend(lab_leaf)
     
+    # 3. Channel percentiles
     for i in range(3):
         channel_pixels = img[:, :, i][mask == 255]
         if len(channel_pixels) > 0:
-            features.extend([np.percentile(channel_pixels, 25), np.percentile(channel_pixels, 50), np.percentile(channel_pixels, 75)])
+            features.extend([
+                np.percentile(channel_pixels, 25),
+                np.percentile(channel_pixels, 50),
+                np.percentile(channel_pixels, 75)
+            ])
         else:
             features.extend([0, 0, 0])
             
+    # 4. Colour histograms
     for i in range(3):
         hist = cv2.calcHist([img], [i], mask, [8], [0, 256]).flatten()
         total = np.sum(hist)
         features.extend(hist / total if total > 0 else hist)
         
+    # 5. Anthocyanin index (CIELAB a* mean)
     features.append(lab_leaf[1])
+    
+    # The 49 computed features are zero-padded to a fixed length of 50 to match the 
+    # input dimension expected by the trained models.
     features = np.pad(features, (0, max(0, 50 - len(features))), 'constant', constant_values=0)
     
     return features[:50]
@@ -117,24 +115,21 @@ if uploaded_files:
     for i, uploaded_file in enumerate(uploaded_files):
         status_text.write(f"Processing {uploaded_file.name} ({i+1}/{len(uploaded_files)})...")
 
-        # 1. Read file bytes and correct orientation
-        file_bytes = uploaded_file.read()
-        img_rgb = correct_orientation(file_bytes)
-        
-        if img_rgb is None:
-            st.error(f"Could not read {uploaded_file.name}")
-            continue
+        file_bytes = np.asarray(bytearray(uploaded_file.read()), dtype=np.uint8)
+        img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
 
-        # 2. Extract features
-        features = extract_features(img_rgb).reshape(1, -1)
+        features = extract_features(img).reshape(1, -1)
 
-        # 3. Predict
+        # --- Random Forest Predictions ---
         tip_pred_rf = int(tip_rf.predict(features)[0])
-        tip_pred_xgb = int(tip_xgb.predict(features)[0]) + 1
-        tip_pred_lgb = int(tip_lgb.predict(features)[0])
-        
         antho_pred_rf = int(antho_rf.predict(features)[0])
+
+        # --- XGBoost Predictions ---
+        tip_pred_xgb = int(tip_xgb.predict(features)[0]) + 1
         antho_pred_xgb = int(antho_xgb.predict(features)[0]) + 1
+
+        # --- LightGBM Predictions ---
+        tip_pred_lgb = int(tip_lgb.predict(features)[0])
         antho_pred_lgb = int(antho_lgb.predict(features)[0])
 
         results.append({
@@ -153,6 +148,8 @@ if uploaded_files:
     progress_bar.empty()
 
     st.subheader("📊 Results")
+    st.write("You can edit the grades directly in the table below before exporting.")
+
     df = pd.DataFrame(results)
     edited_df = st.data_editor(
         df,
@@ -172,19 +169,26 @@ if uploaded_files:
     col1, col2 = st.columns(2)
     with col1:
         csv = edited_df.to_csv(index=False).encode('utf-8')
-        st.download_button("📥 Download as CSV", data=csv, file_name=f"results_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv", mime="text/csv")
+        st.download_button(
+            label="📥 Download as CSV",
+            data=csv,
+            file_name=f"maize_phenotyping_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+            mime="text/csv"
+        )
     with col2:
         excel_buffer = io.BytesIO()
         with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
             edited_df.to_excel(writer, index=False, sheet_name='Results')
-        st.download_button("📥 Download as Excel", data=excel_buffer.getvalue(), file_name=f"results_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        excel_data = excel_buffer.getvalue()
+        st.download_button(
+            label="📥 Download as Excel (.xlsx)",
+            data=excel_data,
+            file_name=f"maize_phenotyping_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
 
     with st.expander("🖼️ View Uploaded Images"):
         cols = st.columns(3)
         for i, uploaded_file in enumerate(uploaded_files):
             with cols[i % 3]:
-                # Re-read and correct orientation for display
-                file_bytes_display = uploaded_file.getvalue()
-                img_rgb_display = correct_orientation(file_bytes_display)
-                if img_rgb_display is not None:
-                    st.image(img_rgb_display, caption=uploaded_file.name, use_container_width=True)
+                st.image(uploaded_file, caption=uploaded_file.name, use_container_width=True)
