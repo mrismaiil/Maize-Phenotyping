@@ -22,7 +22,13 @@ antho_lgb = joblib.load('Anthocyanin_LGB_SMOTE_v3.joblib')
 
 
 def extract_features(img_array):
-    img = cv2.resize(img_array, (256, 256))
+    # 1. Crop the bottom 30% of the image (where the sheath is)
+    h, w = img_array.shape[:2]
+    crop_start = int(h * 0.70)  # Start at 70% down the image
+    img_cropped = img_array[crop_start:, :]
+    
+    # 2. Resize and process the cropped image
+    img = cv2.resize(img_cropped, (256, 256))
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -78,8 +84,7 @@ def extract_features(img_array):
     # 5. Anthocyanin index (CIELAB a* mean)
     features.append(lab_leaf[1])
     
-    # The 49 computed features are zero-padded to a fixed length of 50 to match the 
-    # input dimension expected by the trained models.
+    # The 49 computed features are zero-padded to a fixed length of 50
     features = np.pad(features, (0, max(0, 50 - len(features))), 'constant', constant_values=0)
     
     return features[:50]
@@ -122,22 +127,30 @@ if uploaded_files:
 
         # --- Random Forest Predictions ---
         tip_pred_rf = int(tip_rf.predict(features)[0])
+        tip_conf_rf = float(np.max(tip_rf.predict_proba(features)[0]) * 100)
         antho_pred_rf = int(antho_rf.predict(features)[0])
+        antho_conf_rf = float(np.max(antho_rf.predict_proba(features)[0]) * 100)
 
         # --- XGBoost Predictions ---
         tip_pred_xgb = int(tip_xgb.predict(features)[0]) + 1
+        tip_conf_xgb = float(np.max(tip_xgb.predict_proba(features)[0]) * 100)
         antho_pred_xgb = int(antho_xgb.predict(features)[0]) + 1
+        antho_conf_xgb = float(np.max(antho_xgb.predict_proba(features)[0]) * 100)
 
         # --- LightGBM Predictions ---
         tip_pred_lgb = int(tip_lgb.predict(features)[0])
+        tip_conf_lgb = float(np.max(tip_lgb.predict_proba(features)[0]) * 100)
         antho_pred_lgb = int(antho_lgb.predict(features)[0])
+        antho_conf_lgb = float(np.max(antho_lgb.predict_proba(features)[0]) * 100)
 
         results.append({
             "Image Name": uploaded_file.name,
             "Tip Shape (RF)": tip_pred_rf,
+            "Tip Conf (%)": round(max(tip_conf_rf, antho_conf_rf), 2),
             "Tip Shape (XGB)": tip_pred_xgb,
             "Tip Shape (LGB)": tip_pred_lgb,
             "Anthocyanin (RF)": antho_pred_rf,
+            "Antho Conf (%)": round(max(tip_conf_rf, antho_conf_rf), 2),
             "Anthocyanin (XGB)": antho_pred_xgb,
             "Anthocyanin (LGB)": antho_pred_lgb,
         })
