@@ -64,9 +64,9 @@ def extract_features_red_crop(img_array):
     img = cv2.resize(img_array, (256, 256))
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     
-    lower_red1 = np.array([0, 50, 50])
-    upper_red1 = np.array([10, 255, 255])
-    lower_red2 = np.array([160, 50, 50])
+    lower_red1 = np.array([0, 30, 30])
+    upper_red1 = np.array([15, 255, 255])
+    lower_red2 = np.array([155, 30, 30])
     upper_red2 = np.array([180, 255, 255])
     mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
     mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
@@ -124,14 +124,15 @@ def extract_features_red_crop(img_array):
 
 
 def check_image_quality(img_array):
-    """Checks if the image has enough red pigmentation to be reliable."""
+    """Checks if the image has enough red/purple pigmentation to be reliable."""
     img = cv2.resize(img_array, (256, 256))
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     
-    lower_red1 = np.array([0, 50, 50])
-    upper_red1 = np.array([10, 255, 255])
-    lower_red2 = np.array([160, 50, 50])
+    lower_red1 = np.array([0, 30, 30])
+    upper_red1 = np.array([15, 255, 255])
+    lower_red2 = np.array([155, 30, 30])
     upper_red2 = np.array([180, 255, 255])
+    
     mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
     mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
     red_mask = mask1 + mask2
@@ -140,7 +141,8 @@ def check_image_quality(img_array):
     total_pixels = red_mask.shape[0] * red_mask.shape[1]
     red_ratio = red_pixels / total_pixels
     
-    if red_ratio < 0.02:
+    # Lowered threshold to 0.5% to avoid false warnings on dark Grade 9
+    if red_ratio < 0.005:
         return False, "⚠️ Warning: Very low red pigmentation detected. The model may struggle to grade this image accurately."
     
     return True, ""
