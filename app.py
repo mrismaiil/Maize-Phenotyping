@@ -7,23 +7,24 @@ import io
 from datetime import datetime
 import xgboost as xgb
 
-# Load Random Forest Models
+# --- Load Random Forest Models ---
 tip_rf = joblib.load('tipshape_rf_new.pkl')
 antho_rf = joblib.load('anthocyanin_rf_new.pkl')
 
-# Load XGBoost Models
-tip_xgb = joblib.load('tipshape_xgb_new.pkl')
-antho_xgb = joblib.load('anthocyanin_xgb_new.pkl')
+# --- Load XGBoost Models (Using original names) ---
+tip_xgb = joblib.load('Tip_Shape_XGB_SMOTE_v3.joblib')
+antho_xgb = joblib.load('Anthocyanin_XGB_SMOTE_v3.joblib')
+
 
 def extract_features(img_array):
-    # ... (keep the exact same extract_features function as you have now) ...
-    # I will keep it as it is in your current app.py
     img = cv2.resize(img_array, (256, 256))
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    
     if not contours:
         return np.zeros(50)
+        
     largest = max(contours, key=cv2.contourArea)
     area = cv2.contourArea(largest)
     perimeter = cv2.arcLength(largest, True)
@@ -33,18 +34,25 @@ def extract_features(img_array):
     hull = cv2.convexHull(largest)
     hull_area = cv2.contourArea(hull)
     solidity = area / hull_area if hull_area != 0 else 0
+    
     mask = np.zeros_like(gray)
     cv2.drawContours(mask, [largest], -1, 255, -1)
+    
     leaf_rgb = cv2.mean(img, mask=mask)[:3]
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
     hsv_leaf = cv2.mean(hsv, mask=mask)[:3]
     lab_leaf = cv2.mean(lab, mask=mask)[:3]
+    
     features = []
+    # 1. Shape features
     features.extend([area, perimeter, circularity, aspect_ratio, solidity, len(contours)])
+    # 2. Colour means
     features.extend(leaf_rgb)
     features.extend(hsv_leaf)
     features.extend(lab_leaf)
+    
+    # 3. Channel percentiles
     for i in range(3):
         channel_pixels = img[:, :, i][mask == 255]
         if len(channel_pixels) > 0:
@@ -55,13 +63,22 @@ def extract_features(img_array):
             ])
         else:
             features.extend([0, 0, 0])
+            
+    # 4. Colour histograms
     for i in range(3):
         hist = cv2.calcHist([img], [i], mask, [8], [0, 256]).flatten()
         total = np.sum(hist)
         features.extend(hist / total if total > 0 else hist)
+        
+    # 5. Anthocyanin index (CIELAB a* mean)
     features.append(lab_leaf[1])
+    
+    # The 49 computed features are zero-padded to a fixed length of 50 to match the 
+    # input dimension expected by the trained models.
     features = np.pad(features, (0, max(0, 50 - len(features))), 'constant', constant_values=0)
+    
     return features[:50]
+
 
 if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
@@ -98,13 +115,13 @@ if uploaded_files:
 
         features = extract_features(img).reshape(1, -1)
 
-        # Random Forest Predictions
+        # --- Random Forest Predictions ---
         tip_pred_rf = int(tip_rf.predict(features)[0])
         tip_conf_rf = float(np.max(tip_rf.predict_proba(features)[0]) * 100)
         antho_pred_rf = int(antho_rf.predict(features)[0])
         antho_conf_rf = float(np.max(antho_rf.predict_proba(features)[0]) * 100)
 
-        # XGBoost Predictions (remember to shift back by +1)
+        # --- XGBoost Predictions (Shift back by +1) ---
         tip_pred_xgb = int(tip_xgb.predict(features)[0]) + 1
         tip_conf_xgb = float(np.max(tip_xgb.predict_proba(features)[0]) * 100)
         antho_pred_xgb = int(antho_xgb.predict(features)[0]) + 1
@@ -141,4 +158,30 @@ if uploaded_files:
         }
     )
 
-    # ... (keep the rest of the export code exactly as it is) ...
+    st.subheader("💾 Export Results")
+    col1, col2 = st.columns(2)
+    with col1:
+        csv = edited_df.to_csv(index=False).encode('utf-8')
+        st.download_button(
+            label="📥 Download as CSV",
+            data=csv,
+            file_name=f"maize_phenotyping_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+            mime="text/csv"
+        )
+    with col2:
+        excel_buffer = io.BytesIO()
+        with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
+            edited_df.to_excel(writer, index=False, sheet_name='Results')
+        excel_data = excel_buffer.getvalue()
+        st.download_button(
+            label="📥 Download as Excel (.xlsx)",
+            data=excel_data,
+            file_name=f"maize_phenotyping_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+
+    with st.expander("🖼️ View Uploaded Images"):
+        cols = st.columns(3)
+        for i, uploaded_file in enumerate(uploaded_files):
+            with cols[i % 3]:
+                st.image(uploaded_file, caption=uploaded_file.name, use_container_width=True)
