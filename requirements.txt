@@ -5,3 +5,4 @@ scikit-learn
 opencv-python-headless
 pandas
 openpyxl
+xgboost
